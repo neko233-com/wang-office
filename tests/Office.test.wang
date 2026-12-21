@@ -78,3 +78,54 @@ fn xlsx_formulas_and_embedded_media_extract(){
     AssertEq(office.ExtractMedia(hex, "xl/worksheets/sheet1.xml"), "");
     AssertEq(office.ExtractMedia(hex, "../wang.toml"), "");
 }
+
+@Test
+fn workbook_object_model_and_formula_evaluator(){
+    let wbXml: string = "<workbook><sheets><sheet name=\"Data\" sheetId=\"1\" r:id=\"rId1\"/><sheet name=\"Calc\" sheetId=\"2\" r:id=\"rId2\"/></sheets></workbook>";
+    let rels: string = "<Relationships><Relationship Id=\"rId1\" Type=\"worksheet\" Target=\"worksheets/sheet1.xml\"/><Relationship Id=\"rId2\" Type=\"worksheet\" Target=\"worksheets/sheet2.xml\"/></Relationships>";
+    let shared: string = "<sst><si><t>Hello</t></si><si><t>World</t></si></sst>";
+    let s1: string = "<worksheet><sheetData><row r=\"1\"><c r=\"A1\"><v>10</v></c><c r=\"B1\"><v>20</v></c><c r=\"C1\" t=\"s\"><v>0</v></c></row><row r=\"2\"><c r=\"A2\"><v>30</v></c><c r=\"B2\" s=\"3\"><v>40</v></c><c r=\"C2\" t=\"s\"><v>1</v></c></row></sheetData></worksheet>";
+    let s2: string = "<worksheet><sheetData><row r=\"1\"><c r=\"A1\"><f>SUM(Data!A1:B2)</f><v>0</v></c><c r=\"B1\"><f>AVERAGE(Data!A1:B2)</f><v>0</v></c><c r=\"C1\"><f>Data!C1&amp;\" \"&amp;UPPER(Data!C2)</f><v>0</v></c></row><row r=\"2\"><c r=\"A2\"><f>IF(A1&gt;90,\"big\",\"small\")</f><v>0</v></c><c r=\"B2\"><f>ROUND(10/3,2)</f><v>0</v></c><c r=\"C2\"><f>1/0</f><v>0</v></c></row><row r=\"3\"><c r=\"A3\"><f>COUNT(Data!A1:B2)+MAX(Data!A1:B2)</f><v>0</v></c><c r=\"B3\"><f>IF(Data!A1&lt;Data!B1,100,200)</f><v>0</v></c><c r=\"C3\"><f>A1+B2*2</f><v>0</v></c></row></sheetData></worksheet>";
+    let z = ar.NewZip();
+    Assert(ar.AddDeflated(z, "xl/workbook.xml", office.StrToHex(wbXml)));
+    Assert(ar.AddDeflated(z, "xl/_rels/workbook.xml.rels", office.StrToHex(rels)));
+    Assert(ar.AddDeflated(z, "xl/sharedStrings.xml", office.StrToHex(shared)));
+    Assert(ar.AddDeflated(z, "xl/worksheets/sheet1.xml", office.StrToHex(s1)));
+    Assert(ar.AddDeflated(z, "xl/worksheets/sheet2.xml", office.StrToHex(s2)));
+    let hex: string = ar.Build(z);
+
+    let wb = office.ParseWorkbook(hex);
+    Assert(wb.Ok);
+    AssertEq(wb.Sheets.Len(), 2);
+    AssertEq(wb.Sheets.Get(0).Name, "Data");
+    AssertEq(wb.Sheets.Get(0).Cells.Len(), 6);
+    let c = office.CellAt(wb, "Data", "$b$2");
+    Assert(c.Ok);
+    AssertEq(c.Row, 2);
+    AssertEq(c.Col, 2);
+    AssertEq(c.Style, 3);
+    AssertEq(c.Value, "40");
+    AssertEq(office.CellAt(wb, "Data", "C1").Value, "Hello");
+    AssertEq(office.CellAt(wb, "Data", "C2").Value, "World");
+
+    AssertEq(office.EvaluateCell(wb, "Data", "A2"), "30");
+    AssertEq(office.EvaluateCell(wb, "Calc", "A1"), "100");
+    AssertEq(office.EvaluateCell(wb, "Calc", "B1"), "25");
+    AssertEq(office.EvaluateCell(wb, "Calc", "C1"), "Hello WORLD");
+    AssertEq(office.EvaluateCell(wb, "Calc", "A2"), "big");
+    AssertEq(office.EvaluateCell(wb, "Calc", "B2"), "3.33");
+    AssertEq(office.EvaluateCell(wb, "Calc", "C2"), "#DIV/0!");
+    AssertEq(office.EvaluateCell(wb, "Calc", "A3"), "44");
+    AssertEq(office.EvaluateCell(wb, "Calc", "B3"), "100");
+    AssertEq(office.EvaluateCell(wb, "Calc", "C3"), "106.66");
+    AssertEq(office.EvaluateFormula(wb, "Calc", "MIN(Data!A1:B2)&\"|\"&MAX(Data!A1:B2)"), "10|40");
+    AssertEq(office.EvaluateFormula(wb, "Calc", "-(2+3)*4/2"), "-10");
+    AssertEq(office.EvaluateFormula(wb, "Calc", "AND(TRUE,1<2)"), "TRUE");
+    AssertEq(office.EvaluateFormula(wb, "Calc", "NOT(FALSE)"), "TRUE");
+    AssertEq(office.EvaluateFormula(wb, "Calc", "LEN(\"wang\")+ABS(-2)"), "6");
+
+    let evaluated: string = office.XlsxEvaluated(hex);
+    Assert(evaluated.Contains("Calc!A1\t100"));
+    Assert(evaluated.Contains("Calc!C2\t#DIV/0!"));
+    Assert(!evaluated.Contains("Data!A1"));
+}
