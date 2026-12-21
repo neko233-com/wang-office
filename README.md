@@ -25,3 +25,9 @@ wang test --native tests/Office.test.wang
 
 - `src/resources/manifest.json`, `template.txt`; `src/Resources.wang`: `ManifestJson`, `ValidateManifest`, `ValidateTextResource(text)`
 - `tests/resources/sample.txt` (UTF-8 Chinese), `sample.tsv`, `sample-slides.txt` loaded via `io.read_all`; covered by `tests/Resources.test.wang`
+
+## Spreadsheet styles & rich writer (v0.7.0)
+- `XlsxRich(sheetNames, tsvs, headerRows)`: multi-sheet xlsx with bold/filled header style, frozen header pane, auto-filter, numeric cell typing and 2-decimal body number format.
+- `ParseStyles(hex)`: parses `xl/styles.xml` into `Styles { Fonts, Fills, Xfs }` (fonts name/size/bold/italic/color, fill pattern/fg/bg, cellXf numFmtId/number format/alignment/wrapText/font/fill).
+- `FormattedCell(wb, styles, sheet, ref)`: applies percent / fixed decimals / thousands grouping number formats to numeric or formula cells (e.g. `0.0%` turns `0.256` into `25.6%`, `#,##0.00` into `3.50`).
+- `BuiltinNumFmt(id)` maps built-in SpreadsheetML format ids; custom `numFmts` are parsed.

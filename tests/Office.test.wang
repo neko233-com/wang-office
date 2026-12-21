@@ -129,3 +129,50 @@ fn workbook_object_model_and_formula_evaluator(){
     Assert(evaluated.Contains("Calc!C2\t#DIV/0!"));
     Assert(!evaluated.Contains("Data!A1"));
 }
+
+@Test
+fn rich_xlsx_styles_and_formatted_values(){
+    let zz = office.XlsxRich(["Sales", "Summary"], ["Product\tQty\tPrice\nApple\t12\t3.5\nBanana\t7\t12.25", "Metric\tValue\nTotal\t103.75"], 1);
+    let wb = office.ParseWorkbook(zz);
+    Assert(wb.Ok);
+    AssertEq(wb.Sheets.Len(), 2);
+    AssertEq(wb.Sheets.Get(0).Name, "Sales");
+    AssertEq(office.CellAt(wb, "Sales", "A1").Value, "Product");
+    AssertEq(office.CellAt(wb, "Sales", "B2").Value, "12");
+    AssertEq(office.CellAt(wb, "Sales", "B2").Kind, "n");
+    AssertEq(office.CellAt(wb, "Sales", "B2").Style, 2);
+    AssertEq(office.CellAt(wb, "Sales", "A1").Style, 1);
+    AssertEq(office.CellAt(wb, "Summary", "B2").Value, "103.75");
+    let st = office.ParseStyles(zz);
+    Assert(st.Ok);
+    AssertEq(st.Fonts.Len(), 2);
+    Assert(st.Fonts.Get(1).Bold);
+    AssertEq(st.Fonts.Get(1).Color, "FFFFFFFF");
+    AssertEq(st.Fills.Len(), 3);
+    AssertEq(st.Fills.Get(2).Pattern, "solid");
+    AssertEq(st.Fills.Get(2).FgColor, "FF1F4E78");
+    AssertEq(st.Xfs.Len(), 3);
+    Assert(st.Xfs.Get(1).Bold);
+    AssertEq(st.Xfs.Get(1).Horizontal, "center");
+    AssertEq(st.Xfs.Get(2).NumFmt, "#,##0.00");
+    AssertEq(office.FormattedCell(wb, st, "Sales", "C2"), "3.50");
+    AssertEq(office.FormattedCell(wb, st, "Summary", "B2"), "103.75");
+    AssertEq(office.FormattedCell(wb, st, "Sales", "A1"), "Product");
+    // custom percent format parsing
+    let customStyles: string = "<styleSheet><numFmts><numFmt numFmtId=\"164\" formatCode=\"0.0%\"/></numFmts><fonts><font><sz val=\"10\"/><name val=\"Arial\"/></font></fonts><fills><fill><patternFill patternType=\"none\"/></fill></fills><cellXfs><xf numFmtId=\"0\" fontId=\"0\" fillId=\"0\"><alignment wrapText=\"1\"/></xf><xf numFmtId=\"164\" fontId=\"0\" fillId=\"0\"/></cellXfs></styleSheet>";
+    let z2 = ar.NewZip();
+    let wb2xml: string = "<workbook><sheets><sheet name=\"S\" sheetId=\"1\" r:id=\"rId1\"/></sheets></workbook>";
+    let rels2: string = "<Relationships><Relationship Id=\"rId1\" Type=\"worksheet\" Target=\"worksheets/sheet1.xml\"/><Relationship Id=\"rId2\" Type=\"styles\" Target=\"styles.xml\"/></Relationships>";
+    let s2: string = "<worksheet><sheetData><row r=\"1\"><c r=\"A1\" s=\"1\"><v>0.256</v></c><c r=\"B1\" s=\"0\" t=\"inlineStr\"><is><t>x</t></is></c></row></sheetData></worksheet>";
+    ar.AddDeflated(z2, "xl/workbook.xml", office.StrToHex(wb2xml));
+    ar.AddDeflated(z2, "xl/_rels/workbook.xml.rels", office.StrToHex(rels2));
+    ar.AddDeflated(z2, "xl/worksheets/sheet1.xml", office.StrToHex(s2));
+    ar.AddDeflated(z2, "xl/styles.xml", office.StrToHex(customStyles));
+    let hex2: string = ar.Build(z2);
+    let wb2 = office.ParseWorkbook(hex2);
+    let st2 = office.ParseStyles(hex2);
+    AssertEq(st2.Xfs.Get(0).WrapText, true);
+    AssertEq(st2.Xfs.Get(0).FontName, "Arial");
+    AssertEq(st2.Xfs.Get(1).NumFmt, "0.0%");
+    AssertEq(office.FormattedCell(wb2, st2, "S", "A1"), "25.6%");
+}

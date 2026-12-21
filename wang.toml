@@ -1,6 +1,6 @@
 [package]
 name = "wang-office"
-version = "0.6.0"
+version = "0.7.0"
 entry = "src/lib.wang"
 description = "OOXML generation/reading for DOCX/XLSX/PPTX with workbook object model, formula evaluation, media extraction and DEFLATE parts"
 authors = ["Neko"]

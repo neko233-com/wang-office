@@ -25,3 +25,9 @@ wang test --native tests/Office.test.wang
 
 - `src/resources/manifest.json`、`template.txt`；`src/Resources.wang`：`ManifestJson`、`ValidateManifest`、`ValidateTextResource(text)`
 - `tests/resources/sample.txt`（UTF-8 中文）、`sample.tsv`、`sample-slides.txt` 通过 `io.read_all` 加载，由 `tests/Resources.test.wang` 校验
+
+## 表格样式与富写出（v0.7.0）
+- `XlsxRich(sheetNames, tsvs, headerRows)`：多工作表 xlsx，带加粗/填充表头样式、冻结表头、自动筛选、数值单元格类型与 2 位小数正文数字格式。
+- `ParseStyles(hex)`：解析 `xl/styles.xml` 为 `Styles { Fonts, Fills, Xfs }`（字体名/字号/加粗/斜体/颜色、填充 pattern/fg/bg、cellXf 数字格式 id/格式码/对齐/换行/字体/填充）。
+- `FormattedCell(wb, styles, sheet, ref)`：按百分比 / 固定小数位 / 千分位格式渲染数值或公式单元格（如 `0.0%` 将 `0.256` 显示为 `25.6%`，`#,##0.00` 显示 `3.50`）。
+- `BuiltinNumFmt(id)` 映射内置 SpreadsheetML 格式 id；支持解析自定义 `numFmts`。
