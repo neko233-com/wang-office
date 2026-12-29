@@ -7,5 +7,5 @@ authors = ["Neko"]
 
 [dependencies]
 archive = { git = "https://github.com/neko233-com/wang-archive", tag = "v0.6.0" }
-bytes = { git = "https://github.com/neko233-com/wang-bytes", tag = "v0.1.0" }
-wjson = { git = "https://github.com/neko233-com/wang-json", tag = "v0.1.0" }
+bytes = { git = "https://github.com/neko233-com/wang-bytes", branch = "main" }
+wjson = { git = "https://github.com/neko233-com/wang-json", branch = "main" }
