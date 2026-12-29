@@ -21,11 +21,15 @@ Use the exact package API, not a guessed standard-library equivalent.
 
 - Choose format-specific APIs, preserve original files, and validate a small synthetic roundtrip. Inspect archive/worksheet/formula capabilities before use.
 
+- `CellAt` returns an owned snapshot. Check `Ok` for a missing sheet or cell. Editing the snapshot leaves the workbook unchanged.
+
 ## Boundaries
 
 - Minimal OOXML subset, not full Office rendering/format fidelity or safe extraction of arbitrary embedded content.
 
 ## Local validation
+
+- The archive, bytes and wjson selectors track `main`. With an empty `WANG_HOME` or a lock that still selects the old archive release, run `wang get --update .` and review the six dependency revisions before testing. Use `wang get .` to reuse an initialized cache and matching lock.
 
 - Start with `wang check .`; run only the affected existing test group(s): `tests/Office.test.wang`, `tests/Resources.test.wang`.
 - Example from repo root: `wang test tests/Office.test.wang --strict -j 1` and `wang test tests/Office.test.wang --strict --native -j 1`. These are commands, not new verification receipts. Use only the changed test group during development; use explicit synthetic/local service fixtures and remove only owned scratch processes/files.

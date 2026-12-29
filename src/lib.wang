@@ -437,14 +437,14 @@ fn NormalizeRef(ref: string) -> string {
     return out;
 }
 
-fn SheetByName(wb: Workbook, name: string) -> Sheet {
+fn SheetIndex(wb: Workbook, name: string) -> int32 {
     var i: int32 = 0;
     while (i < wb.Sheets.Len()) {
         const s: Sheet = wb.Sheets.Get(i);
-        if (s.Name.ToLower() == name.ToLower()) { return s; }
+        if (s.Name.ToLower() == name.ToLower()) { return i; }
         i += 1;
     }
-    return new Sheet { Name: "", PartName: "", Cells: List.New() };
+    return -1;
 }
 
 fn BlankCell(ref: string) -> Cell {
@@ -577,12 +577,19 @@ pub fn ParseWorkbook(hex: string) -> Workbook {
 }
 
 pub fn CellAt(wb: Workbook, sheetName: string, ref: string) -> Cell {
-    const s: Sheet = SheetByName(wb, sheetName);
     const nr: string = NormalizeRef(ref);
+    const index = SheetIndex(wb, sheetName);
+    if (index < 0) { return BlankCell(nr); }
+    const s: Sheet = wb.Sheets.Get(index);
     var i: int32 = 0;
     while (i < s.Cells.Len()) {
         const c: Cell = s.Cells.Get(i);
-        if (c.Ref == nr) { return c; }
+        if (c.Ref == nr) {
+            return new Cell {
+                Ok: c.Ok, Ref: c.Ref, Row: c.Row, Col: c.Col,
+                Kind: c.Kind, Value: c.Value, Formula: c.Formula, Style: c.Style
+            };
+        }
         i += 1;
     }
     return BlankCell(nr);
@@ -611,10 +618,12 @@ class Calc {
     Wb: Workbook;
     SheetName: string;
     Depth: int32;
+
+    fn Advance(count: int32) { self.Pos += count; }
 }
 
 fn SkipSpaces(c: Calc) {
-    while (c.Pos < c.Text.Len() && c.Text.Substr(c.Pos, 1) == " ") { c.Pos += 1; }
+    while (c.Pos < c.Text.Len() && c.Text.Substr(c.Pos, 1) == " ") { c.Advance(1); }
 }
 
 fn Peek(c: Calc) -> string {
@@ -668,21 +677,21 @@ fn CellValue(wb: Workbook, sheetName: string, ref: string, depth: int32) -> Calc
 }
 
 fn ParseStringLiteral(c: Calc) -> CalcVal {
-    c.Pos += 1;
+    c.Advance(1);
     var out: string = "";
     while (c.Pos < c.Text.Len()) {
         const ch: string = c.Text.Substr(c.Pos, 1);
         if (ch == "\"") {
             if (c.Pos + 1 < c.Text.Len() && c.Text.Substr(c.Pos + 1, 1) == "\"") {
                 out += "\"";
-                c.Pos += 2;
+                c.Advance(2);
             } else {
-                c.Pos += 1;
+                c.Advance(1);
                 return CalcStr(out);
             }
         } else {
             out += ch;
-            c.Pos += 1;
+            c.Advance(1);
         }
     }
     return CalcErr("#VALUE!");
@@ -696,7 +705,7 @@ fn ReadIdentifier(c: Calc) -> string {
         const ok: bool = IsAlphaChar(ch) || IsDigitChar(ch) || ch == "_" || ch == "." || ch == "$" || ch == "!";
         if (!ok) { break; }
         out += ch;
-        c.Pos += 1;
+        c.Advance(1);
     }
     return out;
 }
@@ -704,7 +713,10 @@ fn ReadIdentifier(c: Calc) -> string {
 fn ExpandRange(c: Calc, v: CalcVal) -> List<CalcVal> {
     const out: List<CalcVal> = List.New();
     if (v.Kind != "range") {
-        out.Push(v);
+        out.Push(new CalcVal {
+            Kind: v.Kind, Num: v.Num, Str: v.Str, Bool: v.Bool, Err: v.Err,
+            RangeSheet: v.RangeSheet, StartRef: v.StartRef, EndRef: v.EndRef
+        });
         return out;
     }
     var sn: string = v.RangeSheet;
@@ -729,17 +741,17 @@ fn ExpandRange(c: Calc, v: CalcVal) -> List<CalcVal> {
 }
 
 fn ParseCall(c: Calc, name: string) -> CalcVal {
-    c.Pos += 1; // '('
+    c.Advance(1); // '('
     const args: List<CalcVal> = List.New();
     SkipSpaces(c);
-    if (Peek(c) == ")") { c.Pos += 1; }
+    if (Peek(c) == ")") { c.Advance(1); }
     else {
         while (true) {
             const arg: CalcVal = ParseCompare(c);
             args.Push(arg);
             const ch: string = Peek(c);
-            if (ch == ",") { c.Pos += 1; }
-            else if (ch == ")") { c.Pos += 1; break; }
+            if (ch == ",") { c.Advance(1); }
+            else if (ch == ")") { c.Advance(1); break; }
             else if (ch == "") { return CalcErr("#VALUE!"); }
             else { break; }
         }
@@ -868,14 +880,14 @@ fn ParseRefOrIdent(c: Calc) -> CalcVal {
     var token: string = "";
     // Quoted sheet name: 'My Sheet'!A1
     if (c.Pos < c.Text.Len() && c.Text.Substr(c.Pos, 1) == "'") {
-        c.Pos += 1;
+        c.Advance(1);
         var sn: string = "";
         while (c.Pos < c.Text.Len() && c.Text.Substr(c.Pos, 1) != "'") {
             sn += c.Text.Substr(c.Pos, 1);
-            c.Pos += 1;
+            c.Advance(1);
         }
-        if (c.Pos < c.Text.Len()) { c.Pos += 1; }
-        if (c.Pos < c.Text.Len() && c.Text.Substr(c.Pos, 1) == "!") { c.Pos += 1; }
+        if (c.Pos < c.Text.Len()) { c.Advance(1); }
+        if (c.Pos < c.Text.Len() && c.Text.Substr(c.Pos, 1) == "!") { c.Advance(1); }
         sheetPart = sn;
         token = ReadIdentifier(c);
     } else {
@@ -892,7 +904,7 @@ fn ParseRefOrIdent(c: Calc) -> CalcVal {
     if (Peek(c) == "(") { return ParseCall(c, token); }
     // range?
     if (Peek(c) == ":") {
-        c.Pos += 1;
+        c.Advance(1);
         const endTok: string = ReadIdentifier(c);
         var endRef: string = endTok;
         const ep: int32 = endRef.IndexOf("!");
@@ -914,21 +926,21 @@ fn ParsePrimary(c: Calc) -> CalcVal {
     if (c.Pos >= c.Text.Len()) { return CalcErr("#VALUE!"); }
     const ch: string = c.Text.Substr(c.Pos, 1);
     if (ch == "(") {
-        c.Pos += 1;
+        c.Advance(1);
         const v: CalcVal = ParseCompare(c);
-        if (Peek(c) == ")") { c.Pos += 1; }
+        if (Peek(c) == ")") { c.Advance(1); }
         return v;
     }
     if (ch == "\"") { return ParseStringLiteral(c); }
-    if (ch == "-") { c.Pos += 1; const v: CalcVal = ParseUnary(c); return CalcNum(-ValNumber(v)); }
-    if (ch == "+") { c.Pos += 1; return ParseUnary(c); }
+    if (ch == "-") { c.Advance(1); const v: CalcVal = ParseUnary(c); return CalcNum(-ValNumber(v)); }
+    if (ch == "+") { c.Advance(1); return ParseUnary(c); }
     if (IsDigitChar(ch) || ch == ".") {
         var lit: string = "";
         while (c.Pos < c.Text.Len()) {
             const d: string = c.Text.Substr(c.Pos, 1);
             if (!IsDigitChar(d) && d != ".") { break; }
             lit += d;
-            c.Pos += 1;
+            c.Advance(1);
         }
         return CalcNum(lit.ToF64());
     }
@@ -937,8 +949,8 @@ fn ParsePrimary(c: Calc) -> CalcVal {
 
 fn ParseUnary(c: Calc) -> CalcVal {
     const ch: string = Peek(c);
-    if (ch == "-") { c.Pos += 1; return CalcNum(-ValNumber(ParseUnary(c))); }
-    if (ch == "+") { c.Pos += 1; return ParseUnary(c); }
+    if (ch == "-") { c.Advance(1); return CalcNum(-ValNumber(ParseUnary(c))); }
+    if (ch == "+") { c.Advance(1); return ParseUnary(c); }
     return ParsePrimary(c);
 }
 
@@ -947,7 +959,7 @@ fn ParseMul(c: Calc) -> CalcVal {
     while (true) {
         const ch: string = Peek(c);
         if (ch != "*" && ch != "/") { break; }
-        c.Pos += 1;
+        c.Advance(1);
         const right: CalcVal = ParseUnary(c);
         if (left.Kind == "err") { return left; }
         if (right.Kind == "err") { return right; }
@@ -966,7 +978,7 @@ fn ParseAdd(c: Calc) -> CalcVal {
     while (true) {
         const ch: string = Peek(c);
         if (ch != "+" && ch != "-") { break; }
-        c.Pos += 1;
+        c.Advance(1);
         const right: CalcVal = ParseMul(c);
         if (left.Kind == "err") { return left; }
         if (right.Kind == "err") { return right; }
@@ -979,7 +991,7 @@ fn ParseAdd(c: Calc) -> CalcVal {
 fn ParseConcat(c: Calc) -> CalcVal {
     var left: CalcVal = ParseAdd(c);
     while (Peek(c) == "&") {
-        c.Pos += 1;
+        c.Advance(1);
         const right: CalcVal = ParseAdd(c);
         if (left.Kind == "err") { return left; }
         if (right.Kind == "err") { return right; }
@@ -1010,12 +1022,12 @@ fn ParseCompare(c: Calc) -> CalcVal {
         var op: string = "";
         if (ch == "=" || ch == "<" || ch == ">") {
             op = ch;
-            c.Pos += 1;
+            c.Advance(1);
             if (c.Pos < c.Text.Len()) {
                 const nxt: string = c.Text.Substr(c.Pos, 1);
                 if ((ch == "<" && (nxt == ">" || nxt == "=")) || (ch == ">" && nxt == "=")) {
                     op += nxt;
-                    c.Pos += 1;
+                    c.Advance(1);
                 }
             }
         } else { break; }

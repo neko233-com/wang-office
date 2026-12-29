@@ -105,6 +105,12 @@ fn workbook_object_model_and_formula_evaluator(){
     AssertEq(c.Col, 2);
     AssertEq(c.Style, 3);
     AssertEq(c.Value, "40");
+    c.Value = "99";
+    AssertEq(office.CellAt(wb, "Data", "B2").Value, "40");
+    Assert(!office.CellAt(wb, "Missing", "B2").Ok);
+    Assert(!office.CellAt(wb, "Data", "Z99").Ok);
+    AssertEq(office.CellAt(wb, "dAtA", "b2").Value, "40");
+    AssertEq(office.EvaluateFormula(wb, "Data", "= SUM( 2, B2, 3 ) "), "45");
     AssertEq(office.CellAt(wb, "Data", "C1").Value, "Hello");
     AssertEq(office.CellAt(wb, "Data", "C2").Value, "World");
 

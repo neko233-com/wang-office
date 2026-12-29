@@ -8,6 +8,7 @@ Minimal OOXML writer/reader for DOCX, XLSX, PPTX, built on `wang-archive`.
 - `Docx(text)` / `DocxText(hex)`
 - `Xlsx(tsv)` / `XlsxTsv(hex)` / `XlsxFormulas(hex)`
 - Workbook object model: `ParseWorkbook(hex)` -> `Workbook` (`Sheets: List<Sheet>`, `SharedStrings`), `CellAt(wb, sheet, ref)` -> `Cell` (`Ref`, `Row`, `Col`, `Kind`, `Value`, `Formula`, `Style`); shared strings, inline strings, numeric/bool/error cells and styles are parsed.
+- `CellAt` returns an independent snapshot. Changing a field on the result leaves the workbook unchanged. A missing sheet or cell returns a blank cell with `Ok == false`.
 - Formula evaluation: `EvaluateCell(wb, sheet, ref)`, `EvaluateFormula(wb, sheet, formula)`, `XlsxEvaluated(hex)`; supports cell references, cross-sheet references, ranges, arithmetic/comparison/concat operators, `SUM`/`AVERAGE`/`MIN`/`MAX`/`COUNT`/`COUNTA`/`IF`/`ABS`/`ROUND`/`LEN`/`UPPER`/`LOWER`/`CONCAT`/`AND`/`OR`/`NOT` with `#DIV/0!`, `#REF!`, `#CIRC!`, `#VALUE!`, `#NAME?` errors.
 - `Pptx(slides)` / `PptxText(hex, slideCount)`
 - `MediaNames(hex)` / `ExtractMedia(hex, partName)` enumerate and extract embedded `word/media`, `xl/media`, and `ppt/media` binary parts.
@@ -16,7 +17,10 @@ Minimal OOXML writer/reader for DOCX, XLSX, PPTX, built on `wang-archive`.
 Scope: UTF-8 OOXML packages with text extraction, workbook/sheet/cell model, formula evaluation, formula-source extraction and raw media part extraction. `ExtractMedia` returns raw media bytes without decoding images/audio/video. Generated packages use DEFLATE-compressed ZIP parts, and the reader supports stored, DEFLATE, ZIP64 and encrypted ZIP entries through `wang-archive`. Chart/pivot/drawing rendering, style mutation and a full write-side object model are not implemented.
 
 ## Test
-```bash
+
+With an empty Wang package cache, run `wang get --update .` and review the dependency revisions in `wang.lock`. Run `wang get .` to reuse the cache and lock.
+
+```powershell
 wang test tests/Office.test.wang
 wang test --native tests/Office.test.wang
 ```
